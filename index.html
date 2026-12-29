@@ -1,0 +1,2469 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="description" content="香港九巴 1A 號線手機觸控駕駛模擬器：駕駛九巴紅巴 Enviro500 MMC 由旺角奶路臣街出發沿彌敦道前往尖沙咀碼頭。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23c8102e'/%3E%3Ctext x='32' y='43' text-anchor='middle' fill='%23fff' font-family='sans-serif' font-weight='900' font-size='30'%3E1A%3C/text%3E%3C/svg%3E">
+<title>九巴 1A 號線駕駛模擬器 · 旺角 ➔ 尖沙咀碼頭</title>
+<style>
+  :root {
+    --kmb-red: #c8102e;
+    --kmb-amber: #ff9f1c;
+    --hud-bg: rgba(12, 17, 26, 0.62);
+    --hud-border: rgba(255, 255, 255, 0.16);
+    --btn-bg: rgba(18, 24, 34, 0.56);
+    --btn-active: rgba(255, 159, 28, 0.45);
+    --safe-green: #22c55e;
+    --danger-red: #ef4444;
+    --text-main: #f8fafc;
+    --text-dim: #cbd5e1;
+  }
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+  }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: #070b14;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    color: var(--text-main);
+  }
+  #game-canvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  /* Portrait Lock Overlay */
+  #portrait-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    background: rgba(8, 12, 22, 0.88);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 24px;
+    gap: 16px;
+  }
+  @media (orientation: portrait) {
+    #portrait-overlay { display: flex; }
+  }
+  .rotate-icon {
+    width: 68px;
+    height: 68px;
+    animation: rotatePhone 2.2s ease-in-out infinite;
+  }
+  @keyframes rotatePhone {
+    0%, 20% { transform: rotate(0deg); }
+    50%, 80% { transform: rotate(-90deg); }
+    100% { transform: rotate(0deg); }
+  }
+  #portrait-overlay h1 {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+  }
+  #portrait-overlay p {
+    font-size: 14px;
+    color: var(--text-dim);
+  }
+  .kmb-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--kmb-red);
+    color: #fff;
+    font-weight: 800;
+    font-size: 14px;
+    padding: 5px 14px;
+    border-radius: 999px;
+    letter-spacing: 0.06em;
+  }
+
+  /* HUD Layer */
+  #ui-layer {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    z-index: 10;
+  }
+
+  /* Top Compact HUD */
+  .top-hud {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+  }
+  .hud-card {
+    background: var(--hud-bg);
+    border: 1px solid var(--hud-border);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border-radius: 12px;
+    padding: 6px 10px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    pointer-events: auto;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  }
+  .route-tag {
+    background: var(--kmb-red);
+    color: #fff;
+    font-weight: 900;
+    font-size: 15px;
+    padding: 3px 8px;
+    border-radius: 7px;
+    line-height: 1.1;
+  }
+  .speed-block {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+  }
+  .speed-val {
+    font-size: 24px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    min-width: 34px;
+    text-align: right;
+  }
+  .speed-unit {
+    font-size: 10px;
+    color: var(--text-dim);
+    font-weight: 600;
+  }
+  .gear-badge {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.14);
+    display: grid;
+    place-items: center;
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--kmb-amber);
+  }
+  .gear-badge.park { color: var(--danger-red); background: rgba(239, 68, 68, 0.2); }
+  .gear-badge.rev { color: #38bdf8; }
+
+  .next-stop-card {
+    flex: 1;
+    max-width: 320px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 3px;
+    padding: 5px 12px;
+  }
+  .stop-top-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  .stop-label {
+    font-size: 11px;
+    color: var(--kmb-amber);
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .stop-dist {
+    font-size: 13px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: #fff;
+  }
+  .stop-name {
+    font-size: 14px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .stop-dots {
+    display: flex;
+    gap: 5px;
+    margin-top: 2px;
+  }
+  .stop-dot {
+    flex: 1;
+    height: 3px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.2);
+    transition: background 0.3s;
+  }
+  .stop-dot.done { background: var(--safe-green); }
+  .stop-dot.curr { background: var(--kmb-amber); }
+
+  .stats-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    pointer-events: auto;
+  }
+  .stat-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 0 5px;
+    border-right: 1px solid rgba(255,255,255,0.12);
+  }
+  .stat-item:last-child { border-right: none; }
+  .stat-lbl { font-size: 9px; color: var(--text-dim); }
+  .stat-val { font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .stat-val.good { color: var(--safe-green); }
+  .stat-val.warn { color: var(--kmb-amber); }
+  .stat-val.bad { color: var(--danger-red); }
+
+  .top-btn {
+    background: var(--hud-bg);
+    border: 1px solid var(--hud-border);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: var(--text-main);
+    border-radius: 10px;
+    padding: 7px 10px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    transition: transform 0.08s, background 0.15s;
+  }
+  .top-btn:active, .top-btn.active {
+    transform: scale(0.95);
+    background: rgba(255, 159, 28, 0.32);
+    border-color: var(--kmb-amber);
+  }
+
+  /* Center Notification Banner */
+  #toast-banner {
+    position: fixed;
+    top: 66px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-10px);
+    background: rgba(12, 17, 26, 0.85);
+    border: 1px solid rgba(255, 159, 28, 0.55);
+    color: #fff;
+    padding: 6px 16px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 700;
+    opacity: 0;
+    transition: opacity 0.22s, transform 0.22s;
+    pointer-events: none;
+    z-index: 20;
+    white-space: nowrap;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.45);
+  }
+  #toast-banner.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+  #toast-banner.alert { border-color: var(--danger-red); color: #fecaca; }
+  #toast-banner.ok { border-color: var(--safe-green); color: #bbf7d0; }
+
+  #octopus-pop {
+    position: fixed;
+    top: 104px;
+    left: 50%;
+    transform: translateX(-50%) scale(0.9);
+    background: linear-gradient(135deg, #f59e0b, #ea580c);
+    color: #fff;
+    padding: 5px 14px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 800;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 21;
+    transition: opacity 0.18s, transform 0.18s;
+    box-shadow: 0 4px 16px rgba(234, 88, 12, 0.5);
+  }
+  #octopus-pop.show {
+    opacity: 1;
+    transform: translateX(-50%) scale(1);
+  }
+
+  /* Camera orbit hint in 3rd-person */
+  #orbit-hint {
+    position: fixed;
+    top: 64px;
+    right: 14px;
+    font-size: 10px;
+    color: rgba(255,255,255,0.65);
+    background: rgba(0,0,0,0.35);
+    padding: 3px 8px;
+    border-radius: 6px;
+    pointer-events: none;
+    display: none;
+  }
+
+  /* Bottom Controls Zone */
+  .bottom-controls {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    width: 100%;
+    padding-bottom: 2px;
+  }
+  .ctrl-cluster {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    pointer-events: auto;
+  }
+  .ctrl-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .mini-btn {
+    background: var(--btn-bg);
+    border: 1px solid var(--hud-border);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    color: var(--text-main);
+    border-radius: 10px;
+    height: 38px;
+    padding: 0 12px;
+    font-size: 12px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    cursor: pointer;
+    transition: background 0.12s, border-color 0.12s, transform 0.08s;
+  }
+  .mini-btn:active { transform: scale(0.94); }
+  .mini-btn.blink-on {
+    background: rgba(245, 158, 11, 0.45);
+    border-color: #fbbf24;
+    color: #fef3c7;
+    animation: blinkerPulse 0.7s steps(2, start) infinite;
+  }
+  @keyframes blinkerPulse {
+    50% { background: rgba(245, 158, 11, 0.15); }
+  }
+  .mini-btn.door-ready {
+    border-color: var(--kmb-amber);
+    background: rgba(255, 159, 28, 0.35);
+    animation: readyGlow 1.1s ease-in-out infinite;
+  }
+  @keyframes readyGlow {
+    0%, 100% { box-shadow: 0 0 0 rgba(255, 159, 28, 0); }
+    50% { box-shadow: 0 0 14px rgba(255, 159, 28, 0.75); }
+  }
+  .mini-btn.door-open {
+    background: rgba(34, 197, 94, 0.38);
+    border-color: var(--safe-green);
+  }
+  .mini-btn.brake-on {
+    background: rgba(239, 68, 68, 0.42);
+    border-color: var(--danger-red);
+    color: #fee2e2;
+  }
+
+  /* Left Steering Buttons */
+  .steer-btn {
+    width: 78px;
+    height: 78px;
+    border-radius: 18px;
+    background: var(--btn-bg);
+    border: 1.5px solid rgba(255, 255, 255, 0.22);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    color: #fff;
+    font-size: 28px;
+    font-weight: 800;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+    transition: background 0.08s, transform 0.08s;
+  }
+  .steer-btn.pressed {
+    background: var(--btn-active);
+    border-color: var(--kmb-amber);
+    transform: scale(0.94);
+  }
+
+  /* Virtual Steering Wheel */
+  #wheel-wrap {
+    display: none;
+    width: 144px;
+    height: 144px;
+    border-radius: 50%;
+    background: rgba(15, 22, 34, 0.46);
+    border: 1.5px solid rgba(255, 255, 255, 0.18);
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+    position: relative;
+    place-items: center;
+    box-shadow: 0 6px 22px rgba(0,0,0,0.4);
+  }
+  #wheel-wrap.active { display: grid; }
+  #virtual-wheel-svg {
+    width: 126px;
+    height: 126px;
+    pointer-events: none;
+    will-change: transform;
+  }
+
+  /* Right Pedals */
+  .pedals-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 12px;
+  }
+  .pedal-btn {
+    width: 74px;
+    height: 106px;
+    border-radius: 16px;
+    background: var(--btn-bg);
+    border: 1.5px solid rgba(255, 255, 255, 0.22);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    color: #fff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 6px;
+    cursor: pointer;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+    transition: transform 0.08s, background 0.08s, border-color 0.08s;
+  }
+  .pedal-btn.gas { height: 114px; }
+  .pedal-grip {
+    width: 38px;
+    height: 36px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    opacity: 0.55;
+  }
+  .pedal-grip span {
+    display: block;
+    height: 4px;
+    border-radius: 2px;
+    background: #fff;
+  }
+  .pedal-lbl {
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+  }
+  .pedal-sub {
+    font-size: 9px;
+    color: var(--text-dim);
+  }
+  .pedal-btn.gas.pressed {
+    background: rgba(34, 197, 94, 0.42);
+    border-color: var(--safe-green);
+    transform: scale(0.95) translateY(3px);
+  }
+  .pedal-btn.brake.pressed {
+    background: rgba(239, 68, 68, 0.46);
+    border-color: var(--danger-red);
+    transform: scale(0.95) translateY(3px);
+  }
+
+  /* Summary Modal */
+  #summary-modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: rgba(7, 11, 20, 0.78);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  #summary-modal.show { display: flex; }
+  .summary-box {
+    background: rgba(18, 25, 38, 0.96);
+    border: 1px solid rgba(255, 159, 28, 0.45);
+    border-radius: 18px;
+    padding: 20px 26px;
+    width: min(440px, 94vw);
+    text-align: center;
+    box-shadow: 0 18px 50px rgba(0,0,0,0.6);
+  }
+  .summary-box h2 {
+    font-size: 20px;
+    margin: 8px 0 4px;
+    color: #fff;
+  }
+  .summary-sub { font-size: 12px; color: var(--text-dim); margin-bottom: 14px; }
+  .summary-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .sum-cell {
+    background: rgba(255,255,255,0.06);
+    border-radius: 10px;
+    padding: 10px;
+  }
+  .sum-k { font-size: 11px; color: var(--text-dim); }
+  .sum-v { font-size: 19px; font-weight: 800; margin-top: 2px; color: var(--kmb-amber); }
+  .restart-btn {
+    width: 100%;
+    padding: 12px;
+    border-radius: 12px;
+    border: none;
+    background: var(--kmb-red);
+    color: #fff;
+    font-size: 15px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .restart-btn:active { transform: scale(0.98); }
+
+  @media (max-height: 430px) {
+    .steer-btn { width: 66px; height: 66px; font-size: 24px; }
+    .pedal-btn { width: 64px; height: 88px; padding: 8px 4px; }
+    .pedal-btn.gas { height: 96px; }
+    .mini-btn { height: 32px; font-size: 11px; padding: 0 9px; }
+    #wheel-wrap { width: 120px; height: 120px; }
+    #virtual-wheel-svg { width: 106px; height: 106px; }
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+  }
+}
+</script>
+</head>
+<body>
+
+<canvas id="game-canvas"></canvas>
+
+<!-- Portrait Orientation Guard -->
+<div id="portrait-overlay" role="dialog" aria-label="請橫屏遊玩">
+  <div class="kmb-pill">KMB 1A · 紅巴模擬器</div>
+  <svg class="rotate-icon" viewBox="0 0 64 64" fill="none">
+    <rect x="18" y="8" width="28" height="48" rx="5" stroke="#ff9f1c" stroke-width="3"/>
+    <circle cx="32" cy="49" r="2.2" fill="#ff9f1c"/>
+    <path d="M51 22C54 27 54 37 51 42" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M48 39L51 43L55 40" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+  <h1>請將手機打橫以開始駕駛</h1>
+  <p>橫屏模式將自動全螢幕顯示九巴 1A 號線駕駛艙與雙手觸控介面</p>
+</div>
+
+<!-- HUD & Touch Controls -->
+<div id="ui-layer">
+  <header class="top-hud">
+    <div class="hud-card">
+      <div class="route-tag">1A</div>
+      <div class="speed-block">
+        <span id="hud-speed" class="speed-val">0</span>
+        <span class="speed-unit">km/h</span>
+      </div>
+      <div id="hud-gear" class="gear-badge">D</div>
+    </div>
+
+    <div class="hud-card next-stop-card">
+      <div class="stop-top-row">
+        <span id="hud-stop-label" class="stop-label">下一站</span>
+        <span id="hud-stop-dist" class="stop-dist">177m</span>
+      </div>
+      <div id="hud-stop-name" class="stop-name">油麻地永星里</div>
+      <div id="hud-stop-dots" class="stop-dots">
+        <span class="stop-dot curr"></span>
+        <span class="stop-dot"></span>
+        <span class="stop-dot"></span>
+        <span class="stop-dot"></span>
+        <span class="stop-dot"></span>
+      </div>
+    </div>
+
+    <div class="stats-actions">
+      <div class="hud-card" style="gap:4px; padding:5px 8px;">
+        <div class="stat-item">
+          <span class="stat-lbl">準點倒數</span>
+          <span id="hud-timer" class="stat-val">03:00</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-lbl">安全評分</span>
+          <span id="hud-score" class="stat-val good">100</span>
+        </div>
+      </div>
+      <button id="btn-time" class="top-btn" type="button" aria-label="切換黃昏或夜景">🌇 黃昏</button>
+      <button id="btn-cam" class="top-btn" type="button" aria-label="切換視角">🎥 駕駛艙</button>
+    </div>
+  </header>
+
+  <div id="toast-banner">已從 旺角奶路臣街 出發</div>
+  <div id="octopus-pop">嘟！八達通 -$5.8</div>
+  <div id="orbit-hint">單指拖曳上半部螢幕微調鏡頭</div>
+
+  <div class="bottom-controls">
+    <!-- Left Thumb Zone: Steering + Indicators -->
+    <div class="ctrl-cluster">
+      <div class="ctrl-row">
+        <button id="btn-ind-left" class="mini-btn" type="button" aria-label="左指揮燈">⬅ 左燈</button>
+        <button id="btn-ind-right" class="mini-btn" type="button" aria-label="右指揮燈">右燈 ➡</button>
+        <button id="btn-steer-mode" class="mini-btn" type="button" aria-label="切換方向盤模式">🎡 軚盤</button>
+      </div>
+      <div id="steer-buttons-row" class="ctrl-row">
+        <button id="btn-steer-left" class="steer-btn" type="button" aria-label="向左轉">◀</button>
+        <button id="btn-steer-right" class="steer-btn" type="button" aria-label="向右轉">▶</button>
+      </div>
+      <div id="wheel-wrap" aria-label="模擬方向盤">
+        <svg id="virtual-wheel-svg" viewBox="0 0 120 120">
+          <circle cx="60" cy="60" r="50" fill="none" stroke="#1e293b" stroke-width="13"/>
+          <circle cx="60" cy="60" r="50" fill="none" stroke="#e2e8f0" stroke-width="2" stroke-opacity="0.45"/>
+          <rect x="56" y="4" width="8" height="12" rx="3" fill="#ff9f1c"/>
+          <path d="M16 62 L50 62 M70 62 L104 62 M60 70 L60 106" stroke="#334155" stroke-width="11" stroke-linecap="round"/>
+          <circle cx="60" cy="62" r="15" fill="#c8102e" stroke="#f8fafc" stroke-width="2"/>
+          <text x="60" y="66" text-anchor="middle" fill="#fff" font-size="10" font-weight="800">KMB</text>
+        </svg>
+      </div>
+    </div>
+
+    <!-- Right Thumb Zone: Door, Handbrake, Pedals -->
+    <div class="ctrl-cluster" style="align-items:flex-end;">
+      <div class="ctrl-row">
+        <button id="btn-door" class="mini-btn" type="button" aria-label="開關車門">🚪 開門</button>
+        <button id="btn-handbrake" class="mini-btn" type="button" aria-label="手煞車">🅿 手煞</button>
+      </div>
+      <div class="pedals-row">
+        <button id="btn-brake" class="pedal-btn brake" type="button" aria-label="煞車或倒車">
+          <span class="pedal-sub">BRAKE / R</span>
+          <div class="pedal-grip"><span></span><span></span><span></span><span></span></div>
+          <span class="pedal-lbl">煞車/倒車</span>
+        </button>
+        <button id="btn-gas" class="pedal-btn gas" type="button" aria-label="油門">
+          <span class="pedal-sub">GAS</span>
+          <div class="pedal-grip"><span></span><span></span><span></span><span></span></div>
+          <span class="pedal-lbl">油門</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Trip Completion Modal -->
+<div id="summary-modal" role="dialog" aria-label="行程總結">
+  <div class="summary-box">
+    <div class="kmb-pill">1A 尖沙咀碼頭總站 · 順利抵站</div>
+    <h2>感謝乘搭九巴 1A 號線</h2>
+    <p class="summary-sub">旺角奶路臣街 ➔ 彌敦道 ➔ 梳士巴利道 ➔ 尖沙咀碼頭</p>
+    <div class="summary-grid">
+      <div class="sum-cell"><div class="sum-k">剩餘準點時間</div><div id="sum-time" class="sum-v">01:12</div></div>
+      <div class="sum-cell"><div class="sum-k">安全駕駛評分</div><div id="sum-score" class="sum-v">100</div></div>
+      <div class="sum-cell"><div class="sum-k">接載乘客人數</div><div id="sum-pax" class="sum-v">16 人</div></div>
+      <div class="sum-cell"><div class="sum-k">八達通車費總額</div><div id="sum-fare" class="sum-v">$92.8</div></div>
+    </div>
+    <button id="btn-restart" class="restart-btn" type="button">再跑一轉 1A（旺角出發）</button>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+
+/* ==================== 1. AUDIO ENGINE (Web Audio API) ==================== */
+class BusAudio {
+  constructor() {
+    this.ctx = null;
+    this.ready = false;
+    this.engineOsc1 = null;
+    this.engineOsc2 = null;
+    this.engineGain = null;
+    this.lastAirBrake = 0;
+  }
+  init() {
+    if (this.ready) {
+      if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+      return;
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    try {
+      this.ctx = new AC();
+      const master = this.ctx.createGain();
+      master.gain.value = 0.35;
+      master.connect(this.ctx.destination);
+      this.master = master;
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 180;
+      this.engineGain = this.ctx.createGain();
+      this.engineGain.gain.value = 0.08;
+
+      this.engineOsc1 = this.ctx.createOscillator();
+      this.engineOsc1.type = 'sawtooth';
+      this.engineOsc1.frequency.value = 46;
+      this.engineOsc2 = this.ctx.createOscillator();
+      this.engineOsc2.type = 'triangle';
+      this.engineOsc2.frequency.value = 92;
+
+      this.engineOsc1.connect(filter);
+      this.engineOsc2.connect(filter);
+      filter.connect(this.engineGain);
+      this.engineGain.connect(master);
+      this.engineOsc1.start();
+      this.engineOsc2.start();
+      this.engineFilter = filter;
+      this.ready = true;
+    } catch (_) {}
+  }
+  updateEngine(speedAbs, throttle) {
+    if (!this.ready || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const rpm = 44 + speedAbs * 3.1 + (throttle ? 16 : 0);
+    this.engineOsc1.frequency.setTargetAtTime(rpm, now, 0.08);
+    this.engineOsc2.frequency.setTargetAtTime(rpm * 1.98, now, 0.08);
+    this.engineFilter.frequency.setTargetAtTime(150 + speedAbs * 14 + (throttle ? 90 : 0), now, 0.1);
+    this.engineGain.gain.setTargetAtTime(0.07 + (throttle ? 0.06 : 0) + Math.min(speedAbs * 0.004, 0.06), now, 0.1);
+  }
+  playOctopus() {
+    if (!this.ready || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(1046, now);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.45, now + 0.01);
+    g.gain.setValueAtTime(0.45, now + 0.13);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.19);
+  }
+  playAirBrake() {
+    if (!this.ready || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastAirBrake < 0.5) return;
+    this.lastAirBrake = now;
+    const len = Math.floor(this.ctx.sampleRate * 0.28);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.35));
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 2600;
+    bp.Q.value = 1.4;
+    const g = this.ctx.createGain();
+    g.gain.value = 0.28;
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.master);
+    src.start(now);
+  }
+  playChime() {
+    if (!this.ready || !this.ctx) return;
+    const notes = [659.25, 523.25, 783.99];
+    const now = this.ctx.currentTime;
+    notes.forEach((f, idx) => {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.value = f;
+      const t = now + idx * 0.16;
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.24, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+      osc.connect(g);
+      g.connect(this.master);
+      osc.start(t);
+      osc.stop(t + 0.36);
+    });
+  }
+  playBlinkerClick(high) {
+    if (!this.ready || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.value = high ? 900 : 650;
+    g.gain.setValueAtTime(0.07, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.025);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.03);
+  }
+  playAlert() {
+    if (!this.ready || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(320, now);
+    osc.frequency.setValueAtTime(240, now + 0.12);
+    g.gain.setValueAtTime(0.18, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.29);
+  }
+}
+const audio = new BusAudio();
+
+/* ==================== 2. CANVAS TEXTURE GENERATORS ==================== */
+function makeLedTexture(line1, line2, w = 512, h = 128) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  g.fillStyle = '#09090b';
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = '#18181b';
+  for (let x = 0; x < w; x += 6) {
+    for (let y = 0; y < h; y += 6) g.fillRect(x + 1, y + 1, 3, 3);
+  }
+  g.fillStyle = '#ff9800';
+  g.shadowColor = '#ff7700';
+  g.shadowBlur = 10;
+  g.textBaseline = 'middle';
+  if (line2) {
+    g.font = '900 76px sans-serif';
+    g.textAlign = 'left';
+    g.fillText('1A', 18, h * 0.52);
+    g.font = '800 44px "PingFang HK", "Noto Sans TC", sans-serif';
+    g.textAlign = 'center';
+    g.fillText(line1, w * 0.61, h * 0.36);
+    g.font = '700 28px sans-serif';
+    g.fillText(line2, w * 0.61, h * 0.74);
+  } else {
+    g.font = '900 84px sans-serif';
+    g.textAlign = 'center';
+    g.fillText(line1, w * 0.5, h * 0.54);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeNeonTexture(text, bg, glow, fg = '#ffffff') {
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 384;
+  const g = c.getContext('2d');
+  g.fillStyle = bg;
+  g.fillRect(0, 0, 128, 384);
+  g.strokeStyle = glow;
+  g.lineWidth = 8;
+  g.shadowColor = glow;
+  g.shadowBlur = 16;
+  g.strokeRect(8, 8, 112, 368);
+  g.fillStyle = fg;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  const chars = [...text];
+  const step = 330 / Math.max(chars.length, 2);
+  const fSize = chars.length <= 2 ? 78 : chars.length === 3 ? 68 : 56;
+  g.font = `900 ${fSize}px "PingFang HK", "Noto Sans TC", serif`;
+  chars.forEach((ch, i) => {
+    g.fillText(ch, 64, 34 + step * (i + 0.5));
+  });
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeTongLauTexture(baseColor, litRatio = 0.55) {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 512;
+  const g = c.getContext('2d');
+  g.fillStyle = baseColor;
+  g.fillRect(0, 0, 256, 512);
+  // Subtle weathering bands
+  g.fillStyle = 'rgba(0,0,0,0.08)';
+  for (let y = 0; y < 512; y += 64) g.fillRect(0, y, 256, 6);
+  // Windows grid (6 floors above ground shop)
+  for (let row = 0; row < 6; row++) {
+    const wy = 24 + row * 68;
+    for (let col = 0; col < 4; col++) {
+      const wx = 16 + col * 58;
+      const lit = ((row * 7 + col * 13) % 10) / 10 < litRatio;
+      g.fillStyle = lit ? (row % 2 === 0 ? '#fde68a' : '#fef3c7') : '#1e293b';
+      g.fillRect(wx, wy, 42, 46);
+      g.strokeStyle = '#334155';
+      g.lineWidth = 3;
+      g.strokeRect(wx, wy, 42, 46);
+      // AC box under window
+      g.fillStyle = '#94a3b8';
+      g.fillRect(wx + 24, wy + 48, 16, 10);
+    }
+  }
+  // Ground floor shopfront
+  g.fillStyle = '#1f2937';
+  g.fillRect(0, 434, 256, 78);
+  g.fillStyle = '#f59e0b';
+  g.fillRect(10, 444, 236, 16);
+  g.fillStyle = '#fef08a';
+  g.fillRect(18, 466, 98, 44);
+  g.fillRect(140, 466, 98, 44);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeRoadSignTexture(line1, line2) {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 160;
+  const g = c.getContext('2d');
+  g.fillStyle = '#006241';
+  g.fillRect(0, 0, 512, 160);
+  g.strokeStyle = '#ffffff';
+  g.lineWidth = 8;
+  g.strokeRect(8, 8, 496, 144);
+  g.fillStyle = '#ffffff';
+  g.textAlign = 'center';
+  g.font = '800 44px "PingFang HK", "Noto Sans TC", sans-serif';
+  g.fillText(line1, 256, 62);
+  g.font = '700 28px sans-serif';
+  g.fillText(line2, 256, 118);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeStopBoxTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 512;
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, 256, 512);
+  g.strokeStyle = '#facc15';
+  g.lineWidth = 14;
+  g.strokeRect(12, 12, 232, 488);
+  g.setLineDash([24, 16]);
+  g.lineWidth = 6;
+  g.strokeRect(28, 28, 200, 456);
+  g.setLineDash([]);
+  g.fillStyle = '#facc15';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = '900 46px "PingFang HK", sans-serif';
+  g.fillText('巴士站', 128, 200);
+  g.font = '900 34px sans-serif';
+  g.fillText('BUS STOP', 128, 276);
+  g.font = '900 48px sans-serif';
+  g.fillText('1A', 128, 355);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeBusStopPoleSign(stopName) {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#ffffff';
+  g.fillRect(0, 0, 256, 256);
+  g.fillStyle = '#c8102e';
+  g.fillRect(0, 0, 256, 86);
+  g.fillStyle = '#ffffff';
+  g.textAlign = 'center';
+  g.font = '900 50px sans-serif';
+  g.fillText('KMB 1A', 128, 60);
+  g.fillStyle = '#111827';
+  g.font = '800 34px "PingFang HK", "Noto Sans TC", sans-serif';
+  g.fillText(stopName, 128, 155);
+  g.fillStyle = '#c8102e';
+  g.font = '700 24px sans-serif';
+  g.fillText('往 尖沙咀碼頭', 128, 215);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeClockFaceTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fefce8';
+  g.beginPath(); g.arc(128, 128, 120, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = '#78350f'; g.lineWidth = 10; g.stroke();
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    g.strokeStyle = '#1e293b'; g.lineWidth = i % 3 === 0 ? 7 : 4;
+    g.beginPath();
+    g.moveTo(128 + Math.cos(a) * 86, 128 + Math.sin(a) * 86);
+    g.lineTo(128 + Math.cos(a) * 108, 128 + Math.sin(a) * 108);
+    g.stroke();
+  }
+  g.strokeStyle = '#0f172a'; g.lineWidth = 8; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(128, 128); g.lineTo(128, 56); g.stroke();
+  g.beginPath(); g.moveTo(128, 128); g.lineTo(182, 148); g.stroke();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeAsphaltTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#262b33';
+  g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 1800; i++) {
+    const v = 30 + Math.floor(Math.random() * 26);
+    g.fillStyle = `rgb(${v},${v + 3},${v + 8})`;
+    g.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(4, 120);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/* ==================== 3. THREE.JS SCENE SETUP ==================== */
+const canvas = document.getElementById('game-canvas');
+const renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: true,
+  powerPreference: 'high-performance'
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.15, 720);
+
+const fog = new THREE.FogExp2(0x3a2a42, 0.0022);
+scene.fog = fog;
+scene.background = new THREE.Color(0x3a2a42);
+
+const hemiLight = new THREE.HemisphereLight(0xffb580, 0x26263a, 0.95);
+scene.add(hemiLight);
+const sunLight = new THREE.DirectionalLight(0xffa45b, 1.65);
+sunLight.position.set(-80, 120, 140);
+scene.add(sunLight);
+
+// Sky Dome (smooth vertical gradient for Dusk / Night Neon)
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide,
+  depthWrite: false,
+  uniforms: {
+    topColor: { value: new THREE.Color(0x1f214d) },
+    midColor: { value: new THREE.Color(0x7c3a58) },
+    botColor: { value: new THREE.Color(0xff9452) }
+  },
+  vertexShader: `
+    varying vec3 vPos;
+    void main() {
+      vPos = position;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    uniform vec3 topColor;
+    uniform vec3 midColor;
+    uniform vec3 botColor;
+    varying vec3 vPos;
+    void main() {
+      float h = normalize(vPos).y;
+      vec3 col = mix(botColor, midColor, smoothstep(-0.02, 0.22, h));
+      col = mix(col, topColor, smoothstep(0.22, 0.72, h));
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `
+});
+const skyDome = new THREE.Mesh(new THREE.SphereGeometry(620, 20, 14), skyMat);
+scene.add(skyDome);
+
+/* ==================== 4. ROUTE & STOPS DEFINITION ==================== */
+const STOPS = [
+  { name: '油麻地永星里', en: 'Wing Sing Lane', x: 5.5, z: 195, dir: 'S', paxCount: 3, done: false, announced: false },
+  { name: '佐敦長樂街', en: 'Cheong Lok St', x: 5.5, z: 390, dir: 'S', paxCount: 4, done: false, announced: false },
+  { name: '尖沙咀中間道', en: 'Middle Road', x: 5.5, z: 605, dir: 'S', paxCount: 4, done: false, announced: false },
+  { name: '香港文化中心', en: 'HK Cultural Centre', x: -115, z: 785.2, dir: 'W', paxCount: 3, done: false, announced: false },
+  { name: '尖沙咀碼頭巴士總站', en: 'Star Ferry Terminus', x: -245, z: 785.2, dir: 'W', paxCount: 0, isTerminus: true, done: false, announced: false }
+];
+
+/* ==================== 5. WORLD & HONG KONG STREETSCAPE ==================== */
+const asphaltTex = makeAsphaltTexture();
+const asphaltMat = new THREE.MeshStandardMaterial({ map: asphaltTex, roughness: 0.88, metalness: 0.05 });
+const sidewalkMat = new THREE.MeshStandardMaterial({ color: 0x6b7280, roughness: 0.92 });
+const curbMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.85 });
+
+// Nathan Road (z: -50 to 788, x: -8 to +8)
+const nathanRoad = new THREE.Mesh(new THREE.PlaneGeometry(16, 840), asphaltMat);
+nathanRoad.rotation.x = -Math.PI / 2;
+nathanRoad.position.set(0, 0, 369);
+scene.add(nathanRoad);
+
+// Salisbury Road (x: -310 to +80, z: 772 to 788)
+const salisburyTex = asphaltTex.clone();
+salisburyTex.needsUpdate = true;
+salisburyTex.repeat.set(60, 4);
+const salisburyRoad = new THREE.Mesh(
+  new THREE.PlaneGeometry(390, 16),
+  new THREE.MeshStandardMaterial({ map: salisburyTex, roughness: 0.88, metalness: 0.05 })
+);
+salisburyRoad.rotation.x = -Math.PI / 2;
+salisburyRoad.position.set(-115, 0.01, 780);
+scene.add(salisburyRoad);
+
+// Sidewalks along Nathan Road
+function addSidewalk(x, z, w, d) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.24, d), sidewalkMat);
+  m.position.set(x, 0.12, z);
+  scene.add(m);
+}
+addSidewalk(12.5, 360, 9, 824);   // East (left side heading South)
+addSidewalk(-12.5, 360, 9, 824);  // West (right side heading South)
+addSidewalk(-150, 767.5, 290, 9); // North side of Salisbury Rd
+addSidewalk(-115, 795, 380, 14);  // South promenade (Cultural Centre & Clock Tower side)
+
+// Instanced Road Markings (center double white lines + dashed lane dividers)
+const lineGeo = new THREE.PlaneGeometry(0.18, 4.2);
+lineGeo.rotateX(-Math.PI / 2);
+const whiteLineMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
+const dashPositions = [];
+for (let z = -30; z <= 755; z += 9) {
+  dashPositions.push([0.16, 0.025, z, 0], [-0.16, 0.025, z, 0]);
+  if (z % 18 === 0 || true) {
+    dashPositions.push([4.0, 0.025, z, 0], [-4.0, 0.025, z, 0]);
+  }
+}
+for (let x = -295; x <= 60; x += 9) {
+  if (Math.abs(x) < 10) continue;
+  dashPositions.push([x, 0.025, 780.16, Math.PI / 2], [x, 0.025, 779.84, Math.PI / 2]);
+  dashPositions.push([x, 0.025, 784.0, Math.PI / 2], [x, 0.025, 776.0, Math.PI / 2]);
+}
+const dashInst = new THREE.InstancedMesh(lineGeo, whiteLineMat, dashPositions.length);
+const dummy = new THREE.Object3D();
+dashPositions.forEach((p, i) => {
+  dummy.position.set(p[0], p[1], p[2]);
+  dummy.rotation.set(0, p[3], 0);
+  dummy.scale.set(1, 1, 1);
+  dummy.updateMatrix();
+  dashInst.setMatrixAt(i, dummy.matrix);
+});
+scene.add(dashInst);
+
+// Right-turn guidance arrows at Nathan Rd -> Salisbury Rd
+const chevronMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide });
+const arrowShape = new THREE.Shape();
+arrowShape.moveTo(0, 1.4); arrowShape.lineTo(1.2, -0.4); arrowShape.lineTo(0.45, -0.4);
+arrowShape.lineTo(0.45, -1.4); arrowShape.lineTo(-0.45, -1.4); arrowShape.lineTo(-0.45, -0.4); arrowShape.lineTo(-1.2, -0.4);
+arrowShape.closePath();
+const arrowGeo = new THREE.ShapeGeometry(arrowShape);
+arrowGeo.rotateX(-Math.PI / 2);
+[
+  [5.4, 742, 0], [5.4, 756, 0], [4.2, 771, -0.45], [-2, 781, -1.15], [-16, 785.2, -Math.PI / 2]
+].forEach(([ax, az, ay]) => {
+  const m = new THREE.Mesh(arrowGeo, chevronMat);
+  m.position.set(ax, 0.03, az);
+  m.rotation.y = ay;
+  scene.add(m);
+});
+
+// Overhead HK Highway Gantry Sign before Salisbury Road
+{
+  const gantry = new THREE.Group();
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.5, roughness: 0.4 });
+  const p1 = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.25, 7.6, 8), poleMat);
+  p1.position.set(9.2, 3.8, 0);
+  const p2 = p1.clone(); p2.position.x = -9.2;
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(19, 0.45, 0.45), poleMat);
+  beam.position.set(0, 7.4, 0);
+  const board = new THREE.Mesh(
+    new THREE.BoxGeometry(9.6, 2.6, 0.18),
+    new THREE.MeshBasicMaterial({ map: makeRoadSignTexture('右轉 梳士巴利道 ➔', 'Salisbury Rd · Star Ferry') })
+  );
+  board.position.set(2.2, 6.8, -0.2);
+  gantry.add(p1, p2, beam, board);
+  gantry.position.set(0, 0, 738);
+  scene.add(gantry);
+}
+
+// Instanced Tong Lau Buildings (3 color/facade variants = 3 draw calls total!)
+const tongLauColors = ['#c7b8a1', '#b7c4cf', '#d4a89a'];
+const tongLauSpecs = [[], [], []];
+for (let z = -20; z <= 730; z += 18) {
+  const vL = Math.abs(Math.floor(z * 0.17)) % 3;
+  const hL = 18 + ((z * 13) % 16);
+  tongLauSpecs[vL].push({ x: 22.5, z, w: 15, h: hL, d: 15.8 });
+
+  const vR = Math.abs(Math.floor(z * 0.23 + 1)) % 3;
+  const hR = 20 + ((z * 19) % 18);
+  tongLauSpecs[vR].push({ x: -22.5, z, w: 15, h: hR, d: 15.8 });
+}
+// Commercial blocks north of Salisbury Road (Peninsula / TST side)
+for (let x = -35; x >= -230; x -= 24) {
+  const v = Math.abs(Math.floor(x * 0.13)) % 3;
+  tongLauSpecs[v].push({ x, z: 752, w: 20, h: 28 + (Math.abs(x) % 18), d: 16 });
+}
+const bldgMats = [];
+const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+tongLauSpecs.forEach((list, idx) => {
+  const tex = makeTongLauTexture(tongLauColors[idx], 0.58);
+  const mat = new THREE.MeshStandardMaterial({
+    map: tex,
+    emissive: new THREE.Color(0xffdfa0),
+    emissiveMap: tex,
+    emissiveIntensity: 0.18,
+    roughness: 0.85
+  });
+  bldgMats.push(mat);
+  const inst = new THREE.InstancedMesh(unitBoxGeo, mat, list.length);
+  list.forEach((b, i) => {
+    dummy.position.set(b.x, b.h * 0.5, b.z);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(b.w, b.h, b.d);
+    dummy.updateMatrix();
+    inst.setMatrixAt(i, dummy.matrix);
+  });
+  scene.add(inst);
+});
+
+// Iconic Vertical Traditional Chinese Neon Signs (shared geometries & textures)
+const neonConfigs = [
+  { text: '大押', bg: '#1e0a0a', glow: '#ff2a4b', fg: '#fff176' },
+  { text: '茶餐廳', bg: '#071c14', glow: '#00f59b', fg: '#ffffff' },
+  { text: '藥房', bg: '#09152b', glow: '#29d9ff', fg: '#ffffff' },
+  { text: '珠寶金行', bg: '#241404', glow: '#ffbe0b', fg: '#fffbeb' },
+  { text: '海鮮酒家', bg: '#240718', glow: '#ff3da8', fg: '#ffffff' },
+  { text: '電器行', bg: '#0c1030', glow: '#60a5fa', fg: '#fef08a' },
+  { text: '麻雀館', bg: '#1a0a24', glow: '#e879f9', fg: '#ffffff' },
+  { text: '燒臘飯店', bg: '#240b06', glow: '#ff5e1a', fg: '#fff7ed' }
+];
+const neonMats = neonConfigs.map(cfg => {
+  const tex = makeNeonTexture(cfg.text, cfg.bg, cfg.glow, cfg.fg);
+  return new THREE.MeshStandardMaterial({
+    map: tex,
+    emissive: new THREE.Color(cfg.glow),
+    emissiveMap: tex,
+    emissiveIntensity: 0.9,
+    roughness: 0.3
+  });
+});
+const neonSignGeo = new THREE.BoxGeometry(0.28, 6.2, 2.0);
+const bracketMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.7, roughness: 0.4 });
+const bracketPositions = [];
+for (let z = 35; z <= 700; z += 34) {
+  const side = (Math.floor(z / 34) % 2 === 0) ? 1 : -1;
+  const idx1 = Math.floor(z / 17) % neonMats.length;
+  const idx2 = (idx1 + 3) % neonMats.length;
+  [1, -1].forEach((s, k) => {
+    const m = new THREE.Mesh(neonSignGeo, neonMats[k === 0 ? idx1 : idx2]);
+    const yPos = 7.4 + ((z + k * 7) % 5);
+    const xPos = s * (11.2 + (k * 0.4));
+    m.position.set(xPos, yPos, z + (k * 12));
+    m.rotation.y = Math.PI / 2;
+    scene.add(m);
+    bracketPositions.push([s * 13.0, yPos + 1.8, z + (k * 12)]);
+    bracketPositions.push([s * 13.0, yPos - 1.8, z + (k * 12)]);
+  });
+}
+const bracketGeo = new THREE.BoxGeometry(3.6, 0.14, 0.14);
+const bracketInst = new THREE.InstancedMesh(bracketGeo, bracketMat, bracketPositions.length);
+bracketPositions.forEach((p, i) => {
+  dummy.position.set(p[0], p[1], p[2]);
+  dummy.rotation.set(0, 0, 0);
+  dummy.scale.set(1, 1, 1);
+  dummy.updateMatrix();
+  bracketInst.setMatrixAt(i, dummy.matrix);
+});
+scene.add(bracketInst);
+
+// Instanced Streetlamps + Railings
+const lampPositions = [];
+for (let z = 10; z <= 740; z += 38) {
+  lampPositions.push([8.7, z, -1], [-8.7, z, 1]);
+}
+for (let x = -280; x <= 40; x += 38) {
+  if (Math.abs(x) < 12) continue;
+  lampPositions.push([x, 788.7, 0], [x, 771.3, 2]);
+}
+const poleGeo = new THREE.CylinderGeometry(0.1, 0.14, 7.2, 6);
+const poleMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.6, roughness: 0.4 });
+const lampHeadGeo = new THREE.BoxGeometry(1.1, 0.2, 0.4);
+const lampHeadMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4 });
+const lampPoleInst = new THREE.InstancedMesh(poleGeo, poleMat, lampPositions.length);
+const lampHeadInst = new THREE.InstancedMesh(lampHeadGeo, lampHeadMat, lampPositions.length);
+lampPositions.forEach((lp, i) => {
+  dummy.position.set(lp[0], 3.6, lp[1]);
+  dummy.rotation.set(0, 0, 0);
+  dummy.scale.set(1, 1, 1);
+  dummy.updateMatrix();
+  lampPoleInst.setMatrixAt(i, dummy.matrix);
+
+  const hx = lp[2] === -1 ? lp[0] - 0.6 : lp[2] === 1 ? lp[0] + 0.6 : lp[0];
+  const hz = lp[2] === 0 ? lp[1] - 0.6 : lp[2] === 2 ? lp[1] + 0.6 : lp[1];
+  dummy.position.set(hx, 7.15, hz);
+  dummy.rotation.set(0, lp[2] === 0 || lp[2] === 2 ? Math.PI / 2 : 0, 0);
+  dummy.updateMatrix();
+  lampHeadInst.setMatrixAt(i, dummy.matrix);
+});
+scene.add(lampPoleInst, lampHeadInst);
+
+// HK Zebra Crossings & Traffic Lights
+const trafficLights = [];
+const lightZones = [125, 310, 515, 745];
+const zebraMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+const zebraStripeGeo = new THREE.PlaneGeometry(0.65, 3.4);
+zebraStripeGeo.rotateX(-Math.PI / 2);
+
+lightZones.forEach((lz, idx) => {
+  // Zebra stripes
+  for (let x = -6.8; x <= 6.8; x += 1.35) {
+    const s = new THREE.Mesh(zebraStripeGeo, zebraMat);
+    s.position.set(x, 0.028, lz);
+    scene.add(s);
+  }
+  // Belisha beacon poles (amber globes)
+  [-8.4, 8.4].forEach(bx => {
+    const bp = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.2, 6), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }));
+    bp.position.set(bx, 1.6, lz);
+    const globe = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
+    globe.position.set(bx, 3.3, lz);
+    scene.add(bp, globe);
+  });
+  // Traffic light housing on East & West kerb before crossing
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 4.6, 6), poleMat);
+  post.position.set(8.5, 2.3, lz - 3.5);
+  const box = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.65, 0.45), new THREE.MeshStandardMaterial({ color: 0x111827 }));
+  box.position.set(8.3, 4.1, lz - 3.5);
+  const redM = new THREE.MeshBasicMaterial({ color: 0x331111 });
+  const ambM = new THREE.MeshBasicMaterial({ color: 0x332200 });
+  const grnM = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+  const lGeo = new THREE.CircleGeometry(0.19, 10);
+  const lR = new THREE.Mesh(lGeo, redM); lR.position.set(8.3, 4.55, lz - 3.74); lR.rotation.y = Math.PI;
+  const lA = new THREE.Mesh(lGeo, ambM); lA.position.set(8.3, 4.10, lz - 3.74); lA.rotation.y = Math.PI;
+  const lG = new THREE.Mesh(lGeo, grnM); lG.position.set(8.3, 3.65, lz - 3.74); lG.rotation.y = Math.PI;
+  scene.add(post, box, lR, lA, lG);
+  trafficLights.push({
+    z: lz - 3.5,
+    phaseOffset: idx * 5.5,
+    redM, ambM, grnM,
+    state: 'green',
+    penalized: false
+  });
+});
+
+// Departure Stop Pole (Mong Kok Nelson St) + 5 Route Stops with Yellow Boxes & Passengers
+const stopBoxTex = makeStopBoxTexture();
+const stopBoxMat = new THREE.MeshBasicMaterial({ map: stopBoxTex, transparent: true, opacity: 0.94 });
+const stopPassengers = [];
+
+function createPassenger(x, z, shirtColor) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.2, 0.22, 0.95, 7),
+    new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.7 })
+  );
+  body.position.y = 0.85;
+  const legs = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.16, 0.16, 0.55, 6),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b })
+  );
+  legs.position.y = 0.28;
+  const head = new THREE.Mesh(
+    new THREE.SphereGeometry(0.19, 8, 8),
+    new THREE.MeshStandardMaterial({ color: 0xf1c27d })
+  );
+  head.position.y = 1.52;
+  g.add(body, legs, head);
+  g.position.set(x, 0.24, z);
+  scene.add(g);
+  return g;
+}
+
+// Mong Kok Nelson St departure sign
+{
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 3.2, 6), poleMat);
+  pole.position.set(8.4, 1.6, 24);
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.95, 0.08), new THREE.MeshBasicMaterial({ map: makeBusStopPoleSign('旺角奶路臣街') }));
+  sign.position.set(8.4, 2.9, 24);
+  scene.add(pole, sign);
+}
+
+const paxShirtPalette = [0x3b82f6, 0xec4899, 0x10b981, 0xf59e0b, 0xe2e8f0, 0x8b5cf6];
+STOPS.forEach((st, idx) => {
+  // Yellow Bus Stop Box on road
+  const boxPlane = new THREE.Mesh(new THREE.PlaneGeometry(3.8, st.isTerminus ? 16 : 13.5), stopBoxMat);
+  boxPlane.rotation.x = -Math.PI / 2;
+  if (st.dir === 'W') boxPlane.rotation.z = Math.PI / 2;
+  boxPlane.position.set(st.x, 0.032, st.z);
+  scene.add(boxPlane);
+
+  // KMB Stop Pole & Shelter
+  const px = st.dir === 'S' ? 8.6 : st.x - 4;
+  const pz = st.dir === 'S' ? st.z + 5.5 : 789.0;
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 3.4, 6), poleMat);
+  pole.position.set(px, 1.7, pz);
+  const sign = new THREE.Mesh(
+    new THREE.BoxGeometry(1.05, 1.05, 0.08),
+    new THREE.MeshBasicMaterial({ map: makeBusStopPoleSign(st.name) })
+  );
+  sign.position.set(px, 3.0, pz);
+  if (st.dir === 'W') sign.rotation.y = Math.PI / 2;
+  scene.add(pole, sign);
+
+  // Shelter canopy
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(st.dir === 'S' ? 2.2 : 8.5, 0.14, st.dir === 'S' ? 8.5 : 2.2), new THREE.MeshStandardMaterial({ color: 0xc8102e, metalness: 0.3 }));
+  roof.position.set(st.dir === 'S' ? 10.2 : st.x, 2.95, st.dir === 'S' ? st.z : 790.4);
+  scene.add(roof);
+
+  // Waiting passengers
+  const list = [];
+  for (let i = 0; i < st.paxCount; i++) {
+    const wx = st.dir === 'S' ? 9.1 + (i % 2) * 0.6 : st.x + 2.5 - i * 1.3;
+    const wz = st.dir === 'S' ? st.z + 2.5 - i * 1.3 : 789.5 + (i % 2) * 0.6;
+    const mesh = createPassenger(wx, wz, paxShirtPalette[(idx * 3 + i) % paxShirtPalette.length]);
+    list.push({ mesh, homeX: wx, homeZ: wz, boarded: false, walking: false });
+  }
+  stopPassengers.push(list);
+});
+
+// Star Ferry Bus Terminus Canopy
+{
+  const canopy = new THREE.Mesh(
+    new THREE.BoxGeometry(24, 0.4, 10),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.4, roughness: 0.5 })
+  );
+  canopy.position.set(-245, 5.8, 785);
+  scene.add(canopy);
+  [-256, -234].forEach(cx => {
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.28, 5.8, 8), poleMat);
+    col.position.set(cx, 2.9, 789.2);
+    scene.add(col);
+  });
+  const termSign = new THREE.Mesh(
+    new THREE.BoxGeometry(8.5, 1.4, 0.2),
+    new THREE.MeshBasicMaterial({ map: makeRoadSignTexture('尖沙咀碼頭巴士總站', 'STAR FERRY BUS TERMINUS · 1A') })
+  );
+  termSign.position.set(-245, 5.7, 780.0);
+  scene.add(termSign);
+}
+
+/* ==================== 6. TST LANDMARKS: CULTURAL CENTRE, CLOCK TOWER, VICTORIA HARBOUR ==================== */
+// Hong Kong Cultural Centre (iconic sweeping sloped roof facade)
+{
+  const ccGroup = new THREE.Group();
+  const tileMat = new THREE.MeshStandardMaterial({ color: 0xd6b8a2, roughness: 0.72 });
+  const mainWall = new THREE.Mesh(new THREE.BoxGeometry(74, 16, 26), tileMat);
+  mainWall.position.set(0, 8, 0);
+  const slopeRoof = new THREE.Mesh(new THREE.BoxGeometry(76, 4.5, 29), new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.6 }));
+  slopeRoof.position.set(0, 17.2, 1.2);
+  slopeRoof.rotation.x = 0.2;
+  ccGroup.add(mainWall, slopeRoof);
+  ccGroup.position.set(-120, 0, 816);
+  scene.add(ccGroup);
+}
+
+// Tsim Sha Tsui Clock Tower (44m red-brick Edwardian landmark!)
+{
+  const ct = new THREE.Group();
+  const brickMat = new THREE.MeshStandardMaterial({ color: 0x9b3b2e, roughness: 0.85 });
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0xe5e0d5, roughness: 0.75 });
+  const base = new THREE.Mesh(new THREE.BoxGeometry(9.2, 7.5, 9.2), stoneMat);
+  base.position.y = 3.75;
+  const shaft = new THREE.Mesh(new THREE.BoxGeometry(7.2, 24, 7.2), brickMat);
+  shaft.position.y = 19.5;
+  const belfry = new THREE.Mesh(new THREE.BoxGeometry(7.8, 6.5, 7.8), stoneMat);
+  belfry.position.y = 34.5;
+  const dome = new THREE.Mesh(new THREE.ConeGeometry(4.2, 7.5, 8), new THREE.MeshStandardMaterial({ color: 0x3b6e5c, metalness: 0.35, roughness: 0.5 }));
+  dome.position.y = 41.5;
+  const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.2, 5.5, 6), stoneMat);
+  spire.position.y = 47.5;
+  const clockTex = makeClockFaceTexture();
+  const clockMat = new THREE.MeshBasicMaterial({ map: clockTex });
+  const cfGeo = new THREE.CircleGeometry(2.1, 16);
+  [[0, 29.5, -3.65, Math.PI], [0, 29.5, 3.65, 0], [3.65, 29.5, 0, Math.PI / 2], [-3.65, 29.5, 0, -Math.PI / 2]].forEach(([x, y, z, ry]) => {
+    const cf = new THREE.Mesh(cfGeo, clockMat);
+    cf.position.set(x, y, z);
+    cf.rotation.y = ry;
+    ct.add(cf);
+  });
+  ct.add(base, shaft, belfry, dome, spire);
+  ct.position.set(-228, 0, 811);
+  scene.add(ct);
+}
+
+// Victoria Harbour Sea & HK Island Distant Skyline
+const harbourMat = new THREE.MeshStandardMaterial({
+  color: 0x0b3a53,
+  roughness: 0.22,
+  metalness: 0.72
+});
+const harbour = new THREE.Mesh(new THREE.PlaneGeometry(900, 320), harbourMat);
+harbour.rotation.x = -Math.PI / 2;
+harbour.position.set(-120, -0.35, 965);
+scene.add(harbour);
+
+// Distant HK Island Skyline (InstancedMesh)
+const skylineCount = 36;
+const skylineTex = makeTongLauTexture('#1e293b', 0.78);
+const skylineMat = new THREE.MeshStandardMaterial({
+  color: 0x334155,
+  emissive: new THREE.Color(0x93c5fd),
+  emissiveMap: skylineTex,
+  emissiveIntensity: 0.45,
+  roughness: 0.5
+});
+const skylineInst = new THREE.InstancedMesh(unitBoxGeo, skylineMat, skylineCount);
+for (let i = 0; i < skylineCount; i++) {
+  const sx = -420 + i * 21;
+  const sh = i === 14 ? 135 : i === 20 ? 118 : i === 25 ? 105 : 35 + ((i * 29) % 62);
+  const sw = 12 + ((i * 7) % 8);
+  dummy.position.set(sx, sh * 0.5 - 1, 1085 + (i % 3) * 14);
+  dummy.rotation.set(0, 0, 0);
+  dummy.scale.set(sw, sh, 14);
+  dummy.updateMatrix();
+  skylineInst.setMatrixAt(i, dummy.matrix);
+}
+scene.add(skylineInst);
+
+/* ==================== 7. PROCEDURAL KMB RED BUS (Enviro500 MMC) ==================== */
+const busGroup = new THREE.Group();
+scene.add(busGroup);
+
+const kmbRedMat = new THREE.MeshStandardMaterial({ color: 0xc8102e, roughness: 0.34, metalness: 0.25 });
+const kmbSilverMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.32, metalness: 0.55 });
+const busDarkMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.55, metalness: 0.2 });
+const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.12, metalness: 0.8, transparent: true, opacity: 0.62 });
+const goldAccentMat = new THREE.MeshStandardMaterial({ color: 0xd9a441, roughness: 0.35, metalness: 0.5 });
+
+// Exterior body (hidden selectively or kept open at windshield for 1st-person)
+const busExterior = new THREE.Group();
+busGroup.add(busExterior);
+
+// Lower & Upper chassis shells (cab front z=3.5..5.65 is hollow for unobstructed 1st-person cockpit!)
+const lowerRearBody = new THREE.Mesh(new THREE.BoxGeometry(2.52, 2.08, 9.3), kmbRedMat);
+lowerRearBody.position.set(0, 1.44, -1.15);
+const cabFloor = new THREE.Mesh(new THREE.BoxGeometry(2.50, 0.2, 2.25), busDarkMat);
+cabFloor.position.set(0, 0.62, 4.58);
+const cabRightSkirt = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.1, 2.25), kmbRedMat);
+cabRightSkirt.position.set(-1.2, 1.02, 4.58);
+const cabLeftFrontPillar = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.05, 0.72), kmbRedMat);
+cabLeftFrontPillar.position.set(1.2, 1.45, 5.32);
+
+const upperBody = new THREE.Mesh(new THREE.BoxGeometry(2.52, 1.66, 11.6), kmbRedMat);
+upperBody.position.set(0, 3.35, 0);
+const silverRoof = new THREE.Mesh(new THREE.BoxGeometry(2.54, 0.28, 11.65), kmbSilverMat);
+silverRoof.position.set(0, 4.28, 0);
+const acPod = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.28, 3.8), kmbSilverMat);
+acPod.position.set(0, 4.52, 0.2);
+
+// Side gold/silver heartbeat stripe
+const stripeL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.16, 11.2), goldAccentMat);
+stripeL.position.set(1.26, 2.45, 0);
+const stripeR = stripeL.clone(); stripeR.position.x = -1.26;
+
+// Wrap-around dark side windows (upper & lower decks)
+const sideWinUpL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.02, 10.6), glassMat);
+sideWinUpL.position.set(1.26, 3.4, 0.1);
+const sideWinUpR = sideWinUpL.clone(); sideWinUpR.position.x = -1.26;
+const sideWinLowL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.95, 8.6), glassMat);
+sideWinLowL.position.set(1.26, 1.72, -1.1);
+const sideWinLowR = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.95, 8.6), glassMat);
+sideWinLowR.position.set(-1.26, 1.72, -1.1);
+
+// Front lower apron & black bumper (below windshield)
+const frontApron = new THREE.Mesh(new THREE.BoxGeometry(2.52, 1.05, 0.24), kmbRedMat);
+frontApron.position.set(0, 0.95, 5.68);
+const frontGrille = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.42, 0.1), busDarkMat);
+frontGrille.position.set(0, 0.72, 5.81);
+const rearBumper = new THREE.Mesh(new THREE.BoxGeometry(2.54, 0.42, 0.25), busDarkMat);
+rearBumper.position.set(0, 0.56, -5.82);
+
+// Upper front windshield & LED Destination Display ("1A 尖沙咀碼頭 STAR FERRY")
+const upperFrontWin = new THREE.Mesh(new THREE.BoxGeometry(2.38, 1.0, 0.08), glassMat);
+upperFrontWin.position.set(0, 3.58, 5.8);
+const ledFront = new THREE.Mesh(
+  new THREE.PlaneGeometry(2.15, 0.52),
+  new THREE.MeshBasicMaterial({ map: makeLedTexture('尖沙咀碼頭', 'STAR FERRY') })
+);
+ledFront.position.set(0, 2.82, 5.83);
+const ledRear = new THREE.Mesh(
+  new THREE.PlaneGeometry(0.82, 0.38),
+  new THREE.MeshBasicMaterial({ map: makeLedTexture('1A', '', 256, 128) })
+);
+ledRear.position.set(0, 2.85, -5.83);
+ledRear.rotation.y = Math.PI;
+
+busExterior.add(
+  lowerRearBody, cabFloor, cabRightSkirt, cabLeftFrontPillar, upperBody, silverRoof, acPod,
+  stripeL, stripeR, sideWinUpL, sideWinUpR, sideWinLowL, sideWinLowR,
+  frontApron, frontGrille, rearBumper, upperFrontWin, ledFront, ledRear
+);
+
+// Animated Front Folding Door (Left kerbside +X, front +Z)
+const doorPivot1 = new THREE.Group();
+doorPivot1.position.set(1.25, 1.5, 4.92);
+const doorLeaf1 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.9, 0.55), glassMat);
+doorLeaf1.position.set(0, 0, -0.27);
+const doorFrame1 = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.14, 0.56), kmbRedMat);
+doorFrame1.position.set(0, -0.88, -0.27);
+doorPivot1.add(doorLeaf1, doorFrame1);
+
+const doorPivot2 = new THREE.Group();
+doorPivot2.position.set(1.25, 1.5, 3.78);
+const doorLeaf2 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.9, 0.55), glassMat);
+doorLeaf2.position.set(0, 0, 0.27);
+const doorFrame2 = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.14, 0.56), kmbRedMat);
+doorFrame2.position.set(0, -0.88, 0.27);
+doorPivot2.add(doorLeaf2, doorFrame2);
+busGroup.add(doorPivot1, doorPivot2);
+
+// Headlights, Brake Lights, Indicators
+const headLightMat = new THREE.MeshBasicMaterial({ color: 0xfffbeb });
+const brakeLightMat = new THREE.MeshBasicMaterial({ color: 0x550808 });
+const indLeftMat = new THREE.MeshBasicMaterial({ color: 0x452200 });
+const indRightMat = new THREE.MeshBasicMaterial({ color: 0x452200 });
+
+const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.2, 0.08), headLightMat);
+hlL.position.set(0.95, 0.88, 5.82);
+const hlR = hlL.clone(); hlR.position.x = -0.95;
+
+const indFL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 0.09), indLeftMat);
+indFL.position.set(1.16, 1.12, 5.82);
+const indFR = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 0.09), indRightMat);
+indFR.position.set(-1.16, 1.12, 5.82);
+const indRL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 0.09), indLeftMat);
+indRL.position.set(1.06, 1.1, -5.84);
+const indRR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 0.09), indRightMat);
+indRR.position.set(-1.06, 1.1, -5.84);
+
+const brkL = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.26, 0.09), brakeLightMat);
+brkL.position.set(0.74, 1.1, -5.84);
+const brkR = brkL.clone(); brkR.position.x = -0.74;
+const brkTop = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.12, 0.09), brakeLightMat);
+brkTop.position.set(0, 4.02, -5.84);
+
+// Headlight Spotlight (brighter in night mode)
+const busHeadSpot = new THREE.SpotLight(0xfff5d6, 0.4, 70, Math.PI / 5, 0.55, 1.2);
+busHeadSpot.position.set(0, 1.2, 5.9);
+const spotTarget = new THREE.Object3D();
+spotTarget.position.set(0, 0, 26);
+busGroup.add(spotTarget);
+busHeadSpot.target = spotTarget;
+busGroup.add(hlL, hlR, indFL, indFR, indRL, indRR, brkL, brkR, brkTop, busHeadSpot);
+
+// 6 Wheels (3 axles: front steerable + dual rear axles)
+const wheelGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.32, 14);
+wheelGeo.rotateZ(Math.PI / 2);
+const tireMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.9 });
+const hubGeo = new THREE.CylinderGeometry(0.25, 0.25, 0.34, 10);
+hubGeo.rotateZ(Math.PI / 2);
+const wheelMeshes = [];
+const frontWheelPivots = [];
+[
+  [1.16, 0.5, 3.3, true], [-1.16, 0.5, 3.3, true],
+  [1.16, 0.5, -2.5, false], [-1.16, 0.5, -2.5, false],
+  [1.16, 0.5, -3.9, false], [-1.16, 0.5, -3.9, false]
+].forEach(([wx, wy, wz, isFront]) => {
+  const pivot = new THREE.Group();
+  pivot.position.set(wx, wy, wz);
+  const w = new THREE.Group();
+  w.add(new THREE.Mesh(wheelGeo, tireMat), new THREE.Mesh(hubGeo, kmbSilverMat));
+  pivot.add(w);
+  busGroup.add(pivot);
+  wheelMeshes.push(w);
+  if (isFront) frontWheelPivots.push(pivot);
+});
+
+/* ==================== 8. HK RIGHT-HAND DRIVE COCKPIT (右軚駕駛艙) ==================== */
+const cockpitGroup = new THREE.Group();
+busGroup.add(cockpitGroup);
+
+// Dashboard console across the front (z ≈ 5.25)
+const dashMat = new THREE.MeshStandardMaterial({ color: 0x1f242d, roughness: 0.72 });
+const dashBase = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.48, 0.68), dashMat);
+dashBase.position.set(0, 1.32, 5.26);
+const dashHood = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.26, 0.42), busDarkMat);
+dashHood.position.set(-0.68, 1.62, 5.18);
+// A-pillars & upper header framing panoramic windshield
+const pillarL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.3, 0.12), busDarkMat);
+pillarL.position.set(1.2, 2.02, 5.66);
+const pillarR = pillarL.clone(); pillarR.position.x = -1.2;
+const headerBar = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.18, 0.22), busDarkMat);
+headerBar.position.set(0, 2.55, 5.62);
+
+// Instrument cluster & live speedometer needle (Driver right side: x = -0.68)
+const dialBg = new THREE.Mesh(new THREE.CircleGeometry(0.125, 20), new THREE.MeshBasicMaterial({ color: 0x0b1220 }));
+dialBg.position.set(-0.68, 1.72, 5.02);
+dialBg.rotation.y = Math.PI;
+const dialRing = new THREE.Mesh(new THREE.RingGeometry(0.112, 0.13, 20), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+dialRing.position.set(-0.68, 1.72, 5.018);
+dialRing.rotation.y = Math.PI;
+const speedoNeedlePivot = new THREE.Group();
+speedoNeedlePivot.position.set(-0.68, 1.72, 5.015);
+const speedoNeedle = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.092, 0.01), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+speedoNeedle.position.y = 0.04;
+speedoNeedlePivot.add(speedoNeedle);
+
+// Rotating Steering Wheel (Right side: x = -0.68, clearly framed in mobile landscape)
+const steeringWheelGroup = new THREE.Group();
+steeringWheelGroup.position.set(-0.68, 1.78, 4.74);
+steeringWheelGroup.rotation.x = 0.44;
+const swRim = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.024, 8, 22), new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.6 }));
+const swSpoke1 = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.034, 0.024), busDarkMat);
+const swSpoke2 = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.2, 0.024), busDarkMat);
+swSpoke2.position.y = -0.1;
+const swHub = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.04, 12), kmbRedMat);
+swHub.rotation.x = Math.PI / 2;
+const swTopMark = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.032, 0.032), new THREE.MeshBasicMaterial({ color: 0xff9f1c }));
+swTopMark.position.y = 0.22;
+steeringWheelGroup.add(swRim, swSpoke1, swSpoke2, swHub, swTopMark);
+
+// Iconic HK Octopus Card Reader (八達通收費器 on left entrance side: clearly visible in cockpit)
+const octGroup = new THREE.Group();
+const octPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.15, 8), new THREE.MeshStandardMaterial({ color: 0xfacc15 }));
+octPole.position.y = 0.58;
+const octBody = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.34, 0.14), new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.35, emissive: new THREE.Color(0x92400e), emissiveIntensity: 0.28 }));
+octBody.position.set(0, 1.16, 0);
+octBody.rotation.x = -0.22;
+const octPad = new THREE.Mesh(new THREE.CircleGeometry(0.085, 16), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+octPad.position.set(0, 1.18, -0.075);
+octPad.rotation.y = Math.PI;
+const octLedMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+const octLed = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 0.02), octLedMat);
+octLed.position.set(0, 1.31, -0.072);
+octGroup.add(octPole, octBody, octPad, octLed);
+octGroup.position.set(0.28, 0.72, 5.02);
+
+// Left & Right Side Mirrors (visible from both cockpit and exterior)
+const mirrorGlassMat = new THREE.MeshStandardMaterial({ color: 0x7dd3fc, metalness: 0.92, roughness: 0.08 });
+function buildMirror(sideSign) {
+  const mg = new THREE.Group();
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.05, 0.05), busDarkMat);
+  arm.position.set(sideSign * 0.16, 0.22, 0);
+  const housing = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.46, 0.1), busDarkMat);
+  housing.position.set(sideSign * 0.3, 0.02, 0.02);
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.13, 0.41), mirrorGlassMat);
+  glass.position.set(sideSign * 0.3, 0.02, -0.032);
+  glass.rotation.y = Math.PI;
+  mg.add(arm, housing, glass);
+  mg.position.set(sideSign * 1.24, 2.02, 5.72);
+  return mg;
+}
+const mirrorL = buildMirror(1);
+const mirrorR = buildMirror(-1);
+
+cockpitGroup.add(dashBase, dashHood, pillarL, pillarR, headerBar, dialBg, dialRing, speedoNeedlePivot, steeringWheelGroup, octGroup, mirrorL, mirrorR);
+
+/* ==================== 9. AI RED HK TAXIS (紅色的士) ==================== */
+const taxiRedMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.35, metalness: 0.2 });
+const taxiRoofMat = new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.35, metalness: 0.4 });
+const taxiSignMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+const taxiTailMat = new THREE.MeshBasicMaterial({ color: 0xff2222 });
+
+function createTaxiMesh() {
+  const g = new THREE.Group();
+  const low = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.72, 4.3), taxiRedMat);
+  low.position.y = 0.62;
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.62, 2.15), taxiRoofMat);
+  cab.position.set(0, 1.22, -0.1);
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.18, 0.2), taxiSignMat);
+  sign.position.set(0, 1.6, 0.1);
+  const hl = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.16, 0.06), headLightMat);
+  hl.position.set(0, 0.66, 2.16);
+  const tl = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.18, 0.06), taxiTailMat);
+  tl.position.set(0, 0.68, -2.16);
+  const wGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.22, 10);
+  wGeo.rotateZ(Math.PI / 2);
+  [[0.86, 0.32, 1.3], [-0.86, 0.32, 1.3], [0.86, 0.32, -1.3], [-0.86, 0.32, -1.3]].forEach(([x, y, z]) => {
+    const w = new THREE.Mesh(wGeo, tireMat);
+    w.position.set(x, y, z);
+    g.add(w);
+  });
+  g.add(low, cab, sign, hl, tl);
+  scene.add(g);
+  return g;
+}
+
+const aiTaxis = [
+  // Southbound fast lane (same direction as bus, left-hand traffic x=+2.2)
+  { mesh: createTaxiMesh(), road: 'nathan', x: 2.2, z: 105, dir: 1, baseSpeed: 10.5 },
+  { mesh: createTaxiMesh(), road: 'nathan', x: 2.2, z: 465, dir: 1, baseSpeed: 11.2 },
+  // Northbound oncoming lanes (x=-2.2 and x=-5.4)
+  { mesh: createTaxiMesh(), road: 'nathan', x: -2.4, z: 240, dir: -1, baseSpeed: 12.0 },
+  { mesh: createTaxiMesh(), road: 'nathan', x: -5.4, z: 540, dir: -1, baseSpeed: 10.8 },
+  { mesh: createTaxiMesh(), road: 'nathan', x: -2.4, z: 710, dir: -1, baseSpeed: 11.5 },
+  // Salisbury Road eastbound oncoming (z=776.2)
+  { mesh: createTaxiMesh(), road: 'salisbury', x: -210, z: 776.2, dir: 1, baseSpeed: 11.5 },
+  { mesh: createTaxiMesh(), road: 'salisbury', x: -75, z: 776.2, dir: 1, baseSpeed: 10.8 }
+];
+
+/* ==================== 10. GAME STATE & CONTROLS ==================== */
+const state = {
+  x: 5.4,
+  z: 18,
+  yaw: 0,           // 0 = South (+Z), -PI/2 = West (-X)
+  speed: 0,         // m/s
+  steerAngle: 0,    // radians
+  gas: false,
+  brake: false,
+  steerLeft: false,
+  steerRight: false,
+  wheelMode: false,
+  wheelInput: 0,    // -1 to 1
+  indLeft: false,
+  indRight: false,
+  handbrake: false,
+  doorOpen: false,
+  doorAnim: 0,      // 0..1
+  camMode: 'cockpit', // 'cockpit' | 'chase'
+  orbitYaw: 0,
+  orbitPitch: 0.24,
+  timeMode: 'dusk', // 'dusk' | 'night'
+  nextStopIdx: 0,
+  timer: 180,       // seconds
+  score: 100,
+  paxBoarded: 0,
+  fareTotal: 0,
+  finished: false,
+  collisionCooldown: 0,
+  boardingCooldown: 0,
+  blinkerClock: 0,
+  blinkerOn: false
+};
+
+// DOM References
+const elSpeed = document.getElementById('hud-speed');
+const elGear = document.getElementById('hud-gear');
+const elStopLbl = document.getElementById('hud-stop-label');
+const elStopDist = document.getElementById('hud-stop-dist');
+const elStopName = document.getElementById('hud-stop-name');
+const elStopDots = [...document.querySelectorAll('.stop-dot')];
+const elTimer = document.getElementById('hud-timer');
+const elScore = document.getElementById('hud-score');
+const elToast = document.getElementById('toast-banner');
+const elOctopusPop = document.getElementById('octopus-pop');
+const elOrbitHint = document.getElementById('orbit-hint');
+const btnTime = document.getElementById('btn-time');
+const btnCam = document.getElementById('btn-cam');
+const btnIndL = document.getElementById('btn-ind-left');
+const btnIndR = document.getElementById('btn-ind-right');
+const btnSteerMode = document.getElementById('btn-steer-mode');
+const btnSteerL = document.getElementById('btn-steer-left');
+const btnSteerR = document.getElementById('btn-steer-right');
+const rowSteerBtns = document.getElementById('steer-buttons-row');
+const wheelWrap = document.getElementById('wheel-wrap');
+const wheelSvg = document.getElementById('virtual-wheel-svg');
+const btnDoor = document.getElementById('btn-door');
+const btnHandbrake = document.getElementById('btn-handbrake');
+const btnBrake = document.getElementById('btn-brake');
+const btnGas = document.getElementById('btn-gas');
+const summaryModal = document.getElementById('summary-modal');
+
+let toastTimer = null;
+function showToast(msg, type = '') {
+  elToast.textContent = msg;
+  elToast.className = 'show' + (type ? ' ' + type : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => elToast.classList.remove('show'), 2600);
+}
+let octTimer = null;
+function popOctopus() {
+  elOctopusPop.classList.add('show');
+  octLedMat.color.setHex(0xfacc15);
+  clearTimeout(octTimer);
+  octTimer = setTimeout(() => {
+    elOctopusPop.classList.remove('show');
+    octLedMat.color.setHex(0x22c55e);
+  }, 650);
+}
+
+function applyLightingMode(mode) {
+  state.timeMode = mode;
+  if (mode === 'dusk') {
+    skyMat.uniforms.topColor.value.setHex(0x1f214d);
+    skyMat.uniforms.midColor.value.setHex(0x7c3a58);
+    skyMat.uniforms.botColor.value.setHex(0xff9452);
+    fog.color.setHex(0x4a3148);
+    fog.density = 0.0021;
+    scene.background.setHex(0x4a3148);
+    hemiLight.color.setHex(0xffb580);
+    hemiLight.groundColor.setHex(0x26263a);
+    hemiLight.intensity = 1.0;
+    sunLight.color.setHex(0xffa45b);
+    sunLight.intensity = 1.65;
+    kmbRedMat.emissive.setHex(0x000000);
+    busHeadSpot.intensity = 0.45;
+    neonMats.forEach(m => m.emissiveIntensity = 0.85);
+    bldgMats.forEach(m => m.emissiveIntensity = 0.16);
+    skylineMat.emissiveIntensity = 0.35;
+    harbourMat.color.setHex(0x184b68);
+    btnTime.textContent = '🌇 黃昏';
+  } else {
+    skyMat.uniforms.topColor.value.setHex(0x040711);
+    skyMat.uniforms.midColor.value.setHex(0x0b132b);
+    skyMat.uniforms.botColor.value.setHex(0x1e1b4b);
+    fog.color.setHex(0x090e1c);
+    fog.density = 0.0028;
+    scene.background.setHex(0x090e1c);
+    hemiLight.color.setHex(0x6b82b8);
+    hemiLight.groundColor.setHex(0x282438);
+    hemiLight.intensity = 1.05;
+    sunLight.color.setHex(0x93c5fd);
+    sunLight.intensity = 0.68;
+    kmbRedMat.emissive.setHex(0x2a0308);
+    busHeadSpot.intensity = 5.5;
+    neonMats.forEach(m => m.emissiveIntensity = 2.1);
+    bldgMats.forEach(m => m.emissiveIntensity = 0.58);
+    skylineMat.emissiveIntensity = 1.1;
+    harbourMat.color.setHex(0x061b2e);
+    btnTime.textContent = '🌃 夜景';
+  }
+}
+
+/* ==================== 11. MULTI-TOUCH & POINTER BINDINGS ==================== */
+function bindHoldButton(el, onChange) {
+  const activeIds = new Set();
+  const update = () => {
+    const down = activeIds.size > 0;
+    el.classList.toggle('pressed', down);
+    onChange(down);
+  };
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    audio.init();
+    activeIds.add(e.pointerId);
+    try { el.setPointerCapture(e.pointerId); } catch (_) {}
+    update();
+  });
+  const release = (e) => {
+    if (activeIds.delete(e.pointerId)) update();
+  };
+  el.addEventListener('pointerup', release);
+  el.addEventListener('pointercancel', release);
+  el.addEventListener('lostpointercapture', release);
+}
+
+bindHoldButton(btnGas, (down) => {
+  state.gas = down;
+  if (down && state.handbrake) showToast('請先鬆開手煞車 (P)', 'alert');
+  if (down && state.doorOpen) showToast('請先關閉車門再開車', 'alert');
+});
+bindHoldButton(btnBrake, (down) => {
+  if (!down && state.brake && Math.abs(state.speed) < 1.5) audio.playAirBrake();
+  state.brake = down;
+});
+bindHoldButton(btnSteerL, (down) => { state.steerLeft = down; });
+bindHoldButton(btnSteerR, (down) => { state.steerRight = down; });
+
+// Virtual Touch Steering Wheel
+let wheelPointerId = null;
+wheelWrap.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  audio.init();
+  wheelPointerId = e.pointerId;
+  try { wheelWrap.setPointerCapture(e.pointerId); } catch (_) {}
+  updateWheelFromPointer(e);
+});
+wheelWrap.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== wheelPointerId) return;
+  e.preventDefault();
+  updateWheelFromPointer(e);
+});
+function releaseWheel(e) {
+  if (e.pointerId !== wheelPointerId) return;
+  wheelPointerId = null;
+  state.wheelInput = 0;
+}
+wheelWrap.addEventListener('pointerup', releaseWheel);
+wheelWrap.addEventListener('pointercancel', releaseWheel);
+function updateWheelFromPointer(e) {
+  const rect = wheelWrap.getBoundingClientRect();
+  const cx = rect.left + rect.width * 0.5;
+  const dx = (e.clientX - cx) / (rect.width * 0.45);
+  state.wheelInput = Math.max(-1, Math.min(1, dx));
+}
+
+// Toggle buttons
+btnSteerMode.addEventListener('click', () => {
+  audio.init();
+  state.wheelMode = !state.wheelMode;
+  rowSteerBtns.style.display = state.wheelMode ? 'none' : 'flex';
+  wheelWrap.classList.toggle('active', state.wheelMode);
+  btnSteerMode.textContent = state.wheelMode ? '◀▶ 按鍵' : '🎡 軚盤';
+  state.steerLeft = state.steerRight = false;
+  state.wheelInput = 0;
+});
+
+btnIndL.addEventListener('click', () => {
+  audio.init();
+  state.indLeft = !state.indLeft;
+  if (state.indLeft) state.indRight = false;
+  syncIndicatorUI();
+});
+btnIndR.addEventListener('click', () => {
+  audio.init();
+  state.indRight = !state.indRight;
+  if (state.indRight) state.indLeft = false;
+  syncIndicatorUI();
+});
+function syncIndicatorUI() {
+  btnIndL.classList.toggle('blink-on', state.indLeft);
+  btnIndR.classList.toggle('blink-on', state.indRight);
+}
+
+btnDoor.addEventListener('click', () => {
+  audio.init();
+  if (!state.doorOpen && Math.abs(state.speed) > 0.6) {
+    showToast('行車中不可打開車門，請先停定車輛', 'alert');
+    audio.playAlert();
+    return;
+  }
+  state.doorOpen = !state.doorOpen;
+  audio.playAirBrake();
+  btnDoor.classList.toggle('door-open', state.doorOpen);
+  btnDoor.textContent = state.doorOpen ? '🚪 關門' : '🚪 開門';
+  if (state.doorOpen) {
+    const st = STOPS[state.nextStopIdx];
+    if (st && isBusAtStop(st)) {
+      if (st.isTerminus) {
+        completeRoute();
+      } else {
+        showToast(`${st.name} · 乘客正在上車`, 'ok');
+      }
+    }
+  }
+});
+
+btnHandbrake.addEventListener('click', () => {
+  audio.init();
+  state.handbrake = !state.handbrake;
+  audio.playAirBrake();
+  btnHandbrake.classList.toggle('brake-on', state.handbrake);
+  showToast(state.handbrake ? '已拉起手煞車' : '已鬆開手煞車');
+});
+
+btnCam.addEventListener('click', () => {
+  audio.init();
+  state.camMode = state.camMode === 'cockpit' ? 'chase' : 'cockpit';
+  btnCam.textContent = state.camMode === 'cockpit' ? '🎥 駕駛艙' : '🎥 車尾';
+  elOrbitHint.style.display = state.camMode === 'chase' ? 'block' : 'none';
+});
+
+btnTime.addEventListener('click', () => {
+  audio.init();
+  applyLightingMode(state.timeMode === 'dusk' ? 'night' : 'dusk');
+});
+
+// Single-finger drag in upper half of screen to adjust 3rd-person camera angle
+let orbitPointerId = null;
+let orbitLastX = 0, orbitLastY = 0;
+canvas.addEventListener('pointerdown', (e) => {
+  audio.init();
+  if (state.camMode !== 'chase') return;
+  if (e.clientY > window.innerHeight * 0.58) return;
+  orbitPointerId = e.pointerId;
+  orbitLastX = e.clientX;
+  orbitLastY = e.clientY;
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== orbitPointerId) return;
+  const dx = e.clientX - orbitLastX;
+  const dy = e.clientY - orbitLastY;
+  orbitLastX = e.clientX;
+  orbitLastY = e.clientY;
+  state.orbitYaw = Math.max(-1.4, Math.min(1.4, state.orbitYaw - dx * 0.0065));
+  state.orbitPitch = Math.max(0.08, Math.min(0.65, state.orbitPitch + dy * 0.0045));
+});
+canvas.addEventListener('pointerup', (e) => { if (e.pointerId === orbitPointerId) orbitPointerId = null; });
+canvas.addEventListener('pointercancel', (e) => { if (e.pointerId === orbitPointerId) orbitPointerId = null; });
+
+// Prevent browser pull-to-refresh / pinch-zoom
+document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+
+// Keyboard fallback (desktop & automated testing convenience)
+const keys = {};
+window.addEventListener('keydown', (e) => {
+  audio.init();
+  const k = e.key.toLowerCase();
+  keys[k] = true;
+  if (k === 'e') btnDoor.click();
+  if (k === ' ') { e.preventDefault(); btnHandbrake.click(); }
+  if (k === 'c') btnCam.click();
+  if (k === 't') btnTime.click();
+  if (k === 'q') btnIndL.click();
+  if (k === 'z') btnIndR.click();
+});
+window.addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
+
+/* ==================== 12. GAMEPLAY HELPERS ==================== */
+function isBusAtStop(st) {
+  const dx = Math.abs(state.x - st.x);
+  const dz = Math.abs(state.z - st.z);
+  if (st.dir === 'S') return dx < 3.0 && dz < 8.5;
+  return dx < (st.isTerminus ? 10.5 : 8.5) && dz < 3.2;
+}
+
+function deductScore(pts, reason) {
+  state.score = Math.max(0, state.score - pts);
+  elScore.textContent = state.score;
+  elScore.className = 'stat-val ' + (state.score >= 80 ? 'good' : state.score >= 50 ? 'warn' : 'bad');
+  showToast(`${reason} (-${pts}分)`, 'alert');
+  audio.playAlert();
+}
+
+function completeRoute() {
+  if (state.finished) return;
+  state.finished = true;
+  audio.playChime();
+  const m = Math.floor(Math.max(0, state.timer) / 60);
+  const s = Math.floor(Math.max(0, state.timer) % 60);
+  document.getElementById('sum-time').textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  document.getElementById('sum-score').textContent = `${state.score} 分`;
+  document.getElementById('sum-pax').textContent = `${state.paxBoarded} 人`;
+  document.getElementById('sum-fare').textContent = `$${state.fareTotal.toFixed(1)}`;
+  summaryModal.classList.add('show');
+}
+
+document.getElementById('btn-restart').addEventListener('click', () => {
+  state.x = 5.4; state.z = 18; state.yaw = 0; state.speed = 0; state.steerAngle = 0;
+  state.handbrake = false; state.doorOpen = false; state.doorAnim = 0;
+  state.nextStopIdx = 0; state.timer = 180; state.score = 100;
+  state.paxBoarded = 0; state.fareTotal = 0; state.finished = false;
+  btnHandbrake.classList.remove('brake-on');
+  btnDoor.classList.remove('door-open', 'door-ready');
+  btnDoor.textContent = '🚪 開門';
+  elScore.textContent = '100'; elScore.className = 'stat-val good';
+  STOPS.forEach((st, idx) => {
+    st.done = false; st.announced = false;
+    stopPassengers[idx].forEach(p => {
+      p.boarded = false; p.walking = false;
+      p.mesh.visible = true;
+      p.mesh.position.set(p.homeX, 0.24, p.homeZ);
+    });
+  });
+  trafficLights.forEach(tl => { tl.penalized = false; });
+  summaryModal.classList.remove('show');
+  showToast('已重新於 旺角奶路臣街 準備出發', 'ok');
+});
+
+/* ==================== 13. MAIN SIMULATION LOOP ==================== */
+applyLightingMode('dusk');
+showToast('已從 旺角奶路臣街 出發 ➔ 沿彌敦道南下');
+
+let lastTime = performance.now();
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+
+  // Input merge (touch + keyboard)
+  const gasIn = state.gas || keys['w'] || keys['arrowup'];
+  const brakeIn = state.brake || keys['s'] || keys['arrowdown'];
+  let steerTarget = 0;
+  if (state.wheelMode) {
+    steerTarget = state.wheelInput;
+  } else {
+    const l = state.steerLeft || keys['a'] || keys['arrowleft'];
+    const r = state.steerRight || keys['d'] || keys['arrowright'];
+    steerTarget = (r ? 1 : 0) - (l ? 1 : 0);
+  }
+
+  // Smooth steering
+  const maxSteer = 0.56;
+  const desiredSteer = steerTarget * maxSteer;
+  state.steerAngle += (desiredSteer - state.steerAngle) * Math.min(1, dt * 8.5);
+  wheelSvg.style.transform = `rotate(${(state.steerAngle / maxSteer) * 140}deg)`;
+
+  // Longitudinal bus physics
+  const canDrive = !state.handbrake && !state.doorOpen && !state.finished;
+  const maxFwd = 15.2;  // ~55 km/h
+  const maxRev = -4.2;  // ~15 km/h
+
+  if (state.handbrake) {
+    state.speed *= Math.max(0, 1 - dt * 7);
+    if (Math.abs(state.speed) < 0.08) state.speed = 0;
+  } else if (gasIn && canDrive) {
+    state.speed = Math.min(maxFwd, state.speed + 5.6 * dt);
+  } else if (brakeIn && !state.finished) {
+    if (state.speed > 0.35) {
+      state.speed = Math.max(0, state.speed - 11.5 * dt);
+    } else if (canDrive) {
+      state.speed = Math.max(maxRev, state.speed - 3.6 * dt);
+    } else {
+      state.speed = 0;
+    }
+  } else {
+    const drag = 1.65 * dt;
+    if (Math.abs(state.speed) <= drag) state.speed = 0;
+    else state.speed -= Math.sign(state.speed) * drag;
+  }
+
+  // Bicycle kinematics
+  const wheelbase = 6.2;
+  if (Math.abs(state.speed) > 0.02) {
+    state.yaw -= (state.speed / wheelbase) * Math.tan(state.steerAngle) * dt;
+    state.x += Math.sin(state.yaw) * state.speed * dt;
+    state.z += Math.cos(state.yaw) * state.speed * dt;
+  }
+
+  // Road corridor collision guard (keeps bus smoothly inside playable Hong Kong streets)
+  state.collisionCooldown = Math.max(0, state.collisionCooldown - dt);
+  let bumped = false;
+  if (state.z < 766) {
+    // On Nathan Road
+    if (state.x > 7.1) { state.x = 7.1; bumped = true; }
+    if (state.x < -7.1) { state.x = -7.1; bumped = true; }
+    if (state.z < -25) { state.z = -25; state.speed = Math.max(0, state.speed); }
+  } else {
+    // Intersection & Salisbury Road
+    if (state.z > 787.0) { state.z = 787.0; bumped = true; }
+    if (state.x < -10 && state.z < 773.2) { state.z = 773.2; bumped = true; }
+    if (state.x > 14 && state.z < 773.2) { state.z = 773.2; bumped = true; }
+    if (state.x > 42) { state.x = 42; bumped = true; }
+    if (state.x < -275) { state.x = -275; bumped = true; }
+  }
+  if (bumped && Math.abs(state.speed) > 2.8) {
+    state.speed *= 0.35;
+    if (state.collisionCooldown <= 0) {
+      state.collisionCooldown = 2.5;
+      deductScore(5, '擦撞路邊石壆');
+    }
+  }
+
+  // Update Bus Transform & Animations
+  busGroup.position.set(state.x, 0, state.z);
+  busGroup.rotation.y = state.yaw;
+  frontWheelPivots.forEach(p => { p.rotation.y = -state.steerAngle; });
+  wheelMeshes.forEach(w => { w.rotation.x += (state.speed * dt) / 0.5; });
+  steeringWheelGroup.rotation.z = state.steerAngle * 4.2;
+
+  // Live cockpit speedometer needle
+  const kmh = Math.abs(state.speed) * 3.6;
+  speedoNeedlePivot.rotation.z = 1.9 - Math.min(1, kmh / 65) * 3.8;
+
+  // Folding Door Animation
+  const doorTarget = state.doorOpen ? 1 : 0;
+  state.doorAnim += (doorTarget - state.doorAnim) * Math.min(1, dt * 6.5);
+  doorPivot1.rotation.y = state.doorAnim * 1.45;
+  doorPivot2.rotation.y = -state.doorAnim * 1.45;
+
+  // Brake lights & Turn Signals
+  brakeLightMat.color.setHex((brakeIn || state.handbrake) ? 0xff1e1e : 0x550808);
+  state.blinkerClock += dt;
+  if (state.blinkerClock >= 0.42) {
+    state.blinkerClock = 0;
+    state.blinkerOn = !state.blinkerOn;
+    if (state.indLeft || state.indRight) audio.playBlinkerClick(state.blinkerOn);
+  }
+  indLeftMat.color.setHex(state.indLeft && state.blinkerOn ? 0xffaa00 : 0x452200);
+  indRightMat.color.setHex(state.indRight && state.blinkerOn ? 0xffaa00 : 0x452200);
+
+  // Update Engine Audio
+  audio.updateEngine(Math.abs(state.speed), gasIn && canDrive);
+
+  // Update Traffic Lights & Red Light Enforcement
+  const tSec = now * 0.001;
+  trafficLights.forEach(tl => {
+    const cycle = (tSec + tl.phaseOffset) % 20;
+    if (cycle < 11) {
+      tl.state = 'green';
+      tl.redM.color.setHex(0x331111); tl.ambM.color.setHex(0x332200); tl.grnM.color.setHex(0x22c55e);
+    } else if (cycle < 13.5) {
+      tl.state = 'amber';
+      tl.redM.color.setHex(0x331111); tl.ambM.color.setHex(0xf59e0b); tl.grnM.color.setHex(0x0b2e16);
+    } else {
+      tl.state = 'red';
+      tl.redM.color.setHex(0xef4444); tl.ambM.color.setHex(0x332200); tl.grnM.color.setHex(0x0b2e16);
+    }
+    if (!tl.penalized && tl.state === 'red' && Math.abs(state.x) < 8 && state.z > tl.z - 0.5 && state.z < tl.z + 3.5 && state.speed > 1.5) {
+      tl.penalized = true;
+      deductScore(10, '衝紅燈違規');
+    }
+  });
+
+  // Update AI Red HK Taxis
+  aiTaxis.forEach(tx => {
+    let spd = tx.baseSpeed;
+    // Slow for red lights on Nathan Road
+    if (tx.road === 'nathan' && tx.dir === 1) {
+      for (const tl of trafficLights) {
+        if (tl.state === 'red' && tl.z - tx.z > 2 && tl.z - tx.z < 14) { spd = 0; break; }
+      }
+      if (Math.abs(state.x - tx.x) < 2.2 && state.z - tx.z > 4 && state.z - tx.z < 18) spd = 0;
+    }
+    if (tx.road === 'nathan') {
+      tx.z += tx.dir * spd * dt;
+      if (tx.z > 752) tx.z = -15;
+      if (tx.z < -20) tx.z = 750;
+      tx.mesh.position.set(tx.x, 0, tx.z);
+      tx.mesh.rotation.y = tx.dir === 1 ? 0 : Math.PI;
+    } else {
+      tx.x += tx.dir * spd * dt;
+      if (tx.x > 45) tx.x = -265;
+      tx.mesh.position.set(tx.x, 0, tx.z);
+      tx.mesh.rotation.y = Math.PI / 2;
+    }
+    // Bus vs Taxi collision check
+    const dx = state.x - tx.x, dz = state.z - tx.z;
+    if (dx * dx + dz * dz < 14.5 && state.collisionCooldown <= 0) {
+      state.collisionCooldown = 2.5;
+      state.speed *= -0.25;
+      deductScore(10, '與紅色的士發生碰撞');
+    }
+  });
+
+  // Bus Stop Proximity, Announcement & Passenger Boarding
+  const currStop = STOPS[state.nextStopIdx];
+  if (currStop && !state.finished) {
+    const dist = Math.hypot(state.x - currStop.x, state.z - currStop.z);
+    elStopName.textContent = currStop.name;
+    elStopDist.textContent = dist < 10 ? '已進站' : `${Math.round(dist)}m`;
+    elStopLbl.textContent = currStop.isTerminus ? '終點總站' : `下一站 (${state.nextStopIdx + 1}/${STOPS.length})`;
+
+    if (!currStop.announced && dist < 85) {
+      currStop.announced = true;
+      audio.playChime();
+      showToast(`🔔 下一站：${currStop.name} ${currStop.en}`);
+    }
+
+    const inBox = isBusAtStop(currStop);
+    const stopped = Math.abs(state.speed) < 0.6;
+    btnDoor.classList.toggle('door-ready', inBox && stopped && !state.doorOpen);
+
+    if (inBox && stopped && state.doorOpen) {
+      if (currStop.isTerminus) {
+        completeRoute();
+      } else {
+        // Animate passengers walking to bus front door
+        const doorWorldX = state.x + Math.cos(state.yaw) * 1.4 + Math.sin(state.yaw) * 4.35;
+        const doorWorldZ = state.z - Math.sin(state.yaw) * 1.4 + Math.cos(state.yaw) * 4.35;
+        const paxList = stopPassengers[state.nextStopIdx];
+        let remaining = 0;
+        state.boardingCooldown = Math.max(0, state.boardingCooldown - dt);
+
+        for (let i = 0; i < paxList.length; i++) {
+          const p = paxList[i];
+          if (p.boarded) continue;
+          remaining++;
+          // Walk one by one smoothly
+          if (!p.walking && state.boardingCooldown <= 0) {
+            p.walking = true;
+            state.boardingCooldown = 0.72;
+          }
+          if (p.walking) {
+            const vx = doorWorldX - p.mesh.position.x;
+            const vz = doorWorldZ - p.mesh.position.z;
+            const d = Math.hypot(vx, vz);
+            if (d < 0.55) {
+              p.boarded = true;
+              p.mesh.visible = false;
+              state.paxBoarded++;
+              state.fareTotal += 5.8;
+              audio.playOctopus();
+              popOctopus();
+            } else {
+              p.mesh.position.x += (vx / d) * 2.5 * dt;
+              p.mesh.position.z += (vz / d) * 2.5 * dt;
+              p.mesh.position.y = 0.24 + Math.abs(Math.sin(tSec * 12)) * 0.08;
+            }
+          }
+          break; // queue order
+        }
+        if (remaining === 0 && !currStop.done) {
+          currStop.done = true;
+          elStopDots[state.nextStopIdx].className = 'stop-dot done';
+          state.nextStopIdx = Math.min(STOPS.length - 1, state.nextStopIdx + 1);
+          elStopDots[state.nextStopIdx].className = 'stop-dot curr';
+          showToast(`上客完畢！請關門前往 ${STOPS[state.nextStopIdx].name}`, 'ok');
+        }
+      }
+    }
+  }
+
+  // Punctuality Countdown Timer
+  if (!state.finished && state.timer > 0) {
+    state.timer = Math.max(0, state.timer - dt);
+    const mm = Math.floor(state.timer / 60);
+    const ss = Math.floor(state.timer % 60);
+    elTimer.textContent = `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
+    elTimer.className = 'stat-val ' + (state.timer < 30 ? 'bad' : state.timer < 60 ? 'warn' : '');
+  }
+
+  // HUD Speed & Gear
+  elSpeed.textContent = Math.round(kmh);
+  if (state.handbrake) {
+    elGear.textContent = 'P'; elGear.className = 'gear-badge park';
+  } else if (state.speed < -0.15) {
+    elGear.textContent = 'R'; elGear.className = 'gear-badge rev';
+  } else {
+    elGear.textContent = 'D'; elGear.className = 'gear-badge';
+  }
+
+  // Update Camera (1st-person RHD Cockpit vs 3rd-person Orbit Chase)
+  if (state.camMode === 'cockpit') {
+    if (camera.fov !== 70) { camera.fov = 70; camera.updateProjectionMatrix(); }
+    const eyeLocal = new THREE.Vector3(-0.62, 2.08, 3.98);
+    const lookLocal = new THREE.Vector3(-0.36 - state.steerAngle * 0.8, 1.84, 14.0);
+    eyeLocal.applyAxisAngle(new THREE.Vector3(0, 1, 0), state.yaw).add(busGroup.position);
+    lookLocal.applyAxisAngle(new THREE.Vector3(0, 1, 0), state.yaw).add(busGroup.position);
+    camera.position.copy(eyeLocal);
+    camera.lookAt(lookLocal);
+  } else {
+    if (camera.fov !== 62) { camera.fov = 62; camera.updateProjectionMatrix(); }
+    const dist = 13.8;
+    const totalYaw = state.yaw + state.orbitYaw;
+    const camX = state.x - Math.sin(totalYaw) * Math.cos(state.orbitPitch) * dist;
+    const camZ = state.z - Math.cos(totalYaw) * Math.cos(state.orbitPitch) * dist;
+    const camY = 3.2 + Math.sin(state.orbitPitch) * dist;
+    camera.position.lerp(new THREE.Vector3(camX, camY, camZ), Math.min(1, dt * 8));
+    camera.lookAt(state.x + Math.sin(state.yaw) * 3, 2.5, state.z + Math.cos(state.yaw) * 3);
+  }
+
+  // Subtle Victoria Harbour shimmer
+  skyDome.position.set(state.x, 0, state.z);
+  harbourMat.roughness = 0.2 + Math.sin(tSec * 1.8) * 0.04;
+
+  renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
